@@ -1,0 +1,101 @@
+# TMC — Token Minimized Coder
+
+A compiler and evaluation harness for LLM code generation that writes **intent**, not code.
+
+The model emits compact TMC opcodes (e.g. `[A1.F1.R1 expr="a + b"]` or a `+FILE` DSL block)
+instead of full source files. The TMC compiler parses those opcodes, validates them, and
+generates real source code — TypeScript, Python, JavaScript, Java, C#, Go, Rust, C/C++,
+HTML, CSS, SVG, and more.
+
+> LLM writes intent. The compiler writes the code.
+
+## Why
+
+A coding agent that rewrites whole files for a one-line change burns tokens, truncates on
+large files, and introduces syntax errors. TMC replaces that with:
+
+- **`PATCH:`** — address an exact node (`A1.F1.R1`) and emit a minimal opcode.
+- **`+FILE`** — create a file from a compact DSL instead of raw source.
+
+Every opcode is parsed and validated before anything is written to disk.
+
+## Repository layout
+
+```
+src/
+  agents/       provider adapters (llama.cpp, OpenRouter, FreePi, mock, shell) and prompt wrappers
+  cli/          `tmc` command line
+  context/      repo indexing → alias map → token-budgeted agent context
+  converter/    source ↔ opcode conversion (dataset generation)
+  eval/         LLM pipeline evaluation suites
+  generator/    per-language codegen (ts, python, js, java, csharp, go, rust, c, html, css, svg)
+  harness/      end-to-end live API test harness (5 scenarios, telemetry, report)
+  indexer/      repo scanner, alias builder, layered repo map
+  patch/        opcode parser, applier, text patch applier
+  repair/       self-healing repair loop (ACID snapshot + rollback)
+  server/       TMC Studio HTTP endpoint (localhost:3000)
+  tests/        vitest suite (760+ tests)
+  tx/           ACID snapshots / rollback
+  validator/    opcode and output validation
+```
+
+## Quick start
+
+Requires Node.js >= 20 and pnpm.
+
+```bash
+pnpm install
+pnpm build          # tsc
+pnpm test           # vitest (760+ tests)
+```
+
+### Run the harness
+
+The harness exercises the full chain: context → model → TMC opcode → parse → apply →
+verify. It reports per-scenario status and token/latency telemetry.
+
+```bash
+# Offline, deterministic (no API key needed)
+pnpm harness:mock
+
+# Live provider (reads .env: OPENROUTER_API_KEY / FREEPI_API_KEY; or LLAMA_CPP_BASE_URL)
+pnpm harness
+```
+
+Scenarios:
+
+| id | what it proves |
+|---|---|
+| `01_ast_update_node` | update a return expression by alias, TypeScript stays syntactically valid |
+| `02_ast_insert_and_delete` | insert an `if` guard and delete a loop node in one patch |
+| `03_multi_target_create_file` | create a Python file from compact `+FILE` DSL (`@main` entrypoint) |
+| `04_compact_web_dsl` | create valid HTML5 + CSS3 documents from the compact web DSL |
+| `05_self_healing_repair_rollback` | ACID snapshot rollback + self-healing repair loop |
+
+### Local endpoint
+
+```bash
+node ../server.js   # or: pnpm dev / tsc && node dist/cli/main.js
+```
+
+`POST http://localhost:3000/api/chat` with `{ "prompt": "...", "provider": "llama.cpp" }`.
+The model returns TMC opcodes; the server decodes them into normal code, applies the patch,
+and returns `afterCode` + `diff` — never the raw opcodes.
+
+The model chooses its own mode: a reply starting with `MODE: CODE` goes through the TMC
+decoder, a `MODE: CHAT` reply is returned as plain conversation.
+
+## Model status
+
+> **Training in progress.** The fine-tuned TMC models (LoRA adapters for
+> `Nanbeige4.3-3B`) are still being trained on the v5 SFT dataset (69k records).
+> The harness and compiler work today; the current training checkpoints are partial
+> (285 of 3,876 optimizer steps) and are not released yet.
+
+Once the adapter is ready it will be served locally with
+`llama-server -m <base.gguf> --lora adapter.gguf --port 8080`, and the harness will point
+at it with `LLAMA_CPP_BASE_URL`.
+
+## Licence
+
+MIT

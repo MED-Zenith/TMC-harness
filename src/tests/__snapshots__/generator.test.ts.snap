@@ -1,0 +1,15 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`TMC TS Generator > deterministik generator snapshot testi 1`] = `
+"export function calculateTotal(price: number, tax: number): number {
+  return price + tax;
+}
+
+export interface Order {
+  id: string;
+  total: number;
+}
+
+export type Status = string;
+"
+`;

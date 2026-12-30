@@ -1,0 +1,130 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`TMC Parser > deterministik parser snapshot testi 1`] = `
+{
+  "nodes": [
+    {
+      "body": "ret price + tax",
+      "id": "fn:calculateTotal",
+      "name": "calculateTotal",
+      "parameters": [
+        {
+          "name": "price",
+          "paramType": "number",
+          "span": {
+            "end": {
+              "column": 37,
+              "line": 2,
+              "offset": 37,
+            },
+            "start": {
+              "column": 25,
+              "line": 2,
+              "offset": 25,
+            },
+          },
+        },
+        {
+          "name": "tax",
+          "paramType": "number",
+          "span": {
+            "end": {
+              "column": 48,
+              "line": 2,
+              "offset": 48,
+            },
+            "start": {
+              "column": 38,
+              "line": 2,
+              "offset": 38,
+            },
+          },
+        },
+      ],
+      "returnType": "number",
+      "span": {
+        "end": {
+          "column": 76,
+          "line": 2,
+          "offset": 76,
+        },
+        "start": {
+          "column": 7,
+          "line": 2,
+          "offset": 7,
+        },
+      },
+      "type": "function",
+    },
+    {
+      "id": "intf:Order",
+      "name": "Order",
+      "properties": [
+        {
+          "name": "id",
+          "propType": "string",
+          "span": {
+            "end": {
+              "column": 29,
+              "line": 3,
+              "offset": 105,
+            },
+            "start": {
+              "column": 20,
+              "line": 3,
+              "offset": 96,
+            },
+          },
+        },
+        {
+          "name": "total",
+          "propType": "number",
+          "span": {
+            "end": {
+              "column": 42,
+              "line": 3,
+              "offset": 118,
+            },
+            "start": {
+              "column": 30,
+              "line": 3,
+              "offset": 106,
+            },
+          },
+        },
+      ],
+      "span": {
+        "end": {
+          "column": 44,
+          "line": 3,
+          "offset": 120,
+        },
+        "start": {
+          "column": 7,
+          "line": 3,
+          "offset": 83,
+        },
+      },
+      "type": "interface",
+    },
+    {
+      "id": "type:Status",
+      "name": "Status",
+      "span": {
+        "end": {
+          "column": 27,
+          "line": 4,
+          "offset": 147,
+        },
+        "start": {
+          "column": 7,
+          "line": 4,
+          "offset": 127,
+        },
+      },
+      "targetType": "string",
+      "type": "typeAlias",
+    },
+  ],
+}
+`;
