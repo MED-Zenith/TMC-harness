@@ -78,8 +78,63 @@ the fine-tuned model matters.
 Total-token and accuracy wins against `str_replace` and unified diff still have to be
 measured on a real benchmark (SWE-bench-like). That is the next milestone.
 
-The example files are in [`examples/`](examples/): a byte-identical result from the
-194-token rewrite and the 16-token opcode.
+### The example, in full
+
+Task: make `orderTotal` apply a 10% loyalty discount to the tax-inclusive total.
+
+**Before the change:**
+
+```ts
+export function orderTotal(order: Order): number {
+  const subtotal = orderSubtotal(order);
+  const discounted = subtotal * (1 - order.discountRate);
+  return discounted * (1 + order.taxRate);
+}
+```
+
+**Without TMC** — the model rewrites the whole file (194 output tokens):
+
+```ts
+export interface Order {
+  id: string;
+  items: Array<{ sku: string; qty: number; unitPrice: number }>;
+  discountRate: number;
+  taxRate: number;
+}
+
+export function orderSubtotal(order: Order): number {
+  let sum = 0;
+  for (const item of order.items) {
+    sum += item.qty * item.unitPrice;
+  }
+  return sum;
+}
+
+export function orderTotal(order: Order): number {
+  const subtotal = orderSubtotal(order);
+  const discounted = subtotal * (1 - order.discountRate);
+  return discounted * (1 + order.taxRate) * 0.9;
+}
+
+export function isValidOrder(order: Order): boolean {
+  if (!order.id) return false;
+  if (order.items.length === 0) return false;
+  if (order.discountRate < 0 || order.discountRate > 1) return false;
+  if (order.taxRate < 0) return false;
+  return true;
+}
+```
+
+**With TMC** — the model addresses one node and writes one opcode line (16 output tokens):
+
+```tmc
+PATCH:
+[A1.F2.R1 expr="discounted * (1 + order.taxRate) * 0.9"]
+```
+
+Applying the TMC patch to the pre-change file produces a byte-identical result to the
+rewrite. Output is 16 tokens either way you count it — what changes is the input (see the
+table above). Files: [`examples/`](examples/).
 
 ## Risks
 
