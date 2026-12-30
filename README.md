@@ -87,10 +87,8 @@ decoder, a `MODE: CHAT` reply is returned as plain conversation.
 
 ## Model status
 
-> **Training in progress.** The fine-tuned TMC models (LoRA adapters for
-> `Nanbeige4.3-3B`) are still being trained on the v5 SFT dataset (69k records).
-> The harness and compiler work today; the current training checkpoints are partial
-> (285 of 3,876 optimizer steps) and are not released yet.
+> **Training in progress.** The fine-tuned TMC model is still being trained. The harness
+> and compiler work today; the model is not released yet.
 
 Once the adapter is ready it will be served locally with
 `llama-server -m <base.gguf> --lora adapter.gguf --port 8080`, and the harness will point
