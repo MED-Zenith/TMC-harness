@@ -3,21 +3,92 @@
 A compiler and evaluation harness for LLM code generation that writes **intent**, not code.
 
 The model emits compact TMC opcodes (e.g. `[A1.F1.R1 expr="a + b"]` or a `+FILE` DSL block)
-instead of full source files. The TMC compiler parses those opcodes, validates them, and
+instead of source lines. The TMC compiler parses those opcodes, validates them, and
 generates real source code — TypeScript, Python, JavaScript, Java, C#, Go, Rust, C/C++,
-HTML, CSS, SVG, and more.
+HTML, CSS, SVG.
 
 > LLM writes intent. The compiler writes the code.
 
-## Why
+## What this is — and what it is not
 
-A coding agent that rewrites whole files for a one-line change burns tokens, truncates on
-large files, and introduces syntax errors. TMC replaces that with:
+This is a **research / engineering project**, not a drop-in replacement for today's
+coding agents.
 
-- **`PATCH:`** — address an exact node (`A1.F1.R1`) and emit a minimal opcode.
-- **`+FILE`** — create a file from a compact DSL instead of raw source.
+What is real and working today:
 
-Every opcode is parsed and validated before anything is written to disk.
+- the opcode parser, applier and per-language code generators
+- a 762-test suite
+- a 5-scenario end-to-end harness (context → model → opcode → parse → apply → verify)
+
+What is not there yet:
+
+- **the fine-tuned model.** The whole approach depends on a model that speaks the TMC
+  opcode language. Standard LLMs do not; the LoRA adapter is still training. Until it
+  ships, this repo is a compiler + test harness, not a product.
+- **a measured win against real competitors.** The relevant comparison is not
+  "rewrite the whole file" — modern agents already use `str_replace` / unified-diff
+  patching. See [Cost: the honest comparison](#cost-the-honest-comparison).
+
+## Why the idea is still worth pursuing
+
+Output tokens are the bottleneck of an LLM coding agent: they are expensive, generated
+sequentially, and long files get truncated or produce syntax errors. Letting the model
+address an AST node and hand code generation to a deterministic compiler — with ACID
+snapshots, rollback and verification on top — is a clean engineering approach, and it
+has a real niche with local / small models (llama.cpp + LoRA) where cloud APIs are not
+fast or cheap.
+
+## Cost: the honest comparison
+
+Same change, small file: `make orderTotal apply a 10% loyalty discount`.
+
+Measured with `src/context/tokenEstimate.ts`:
+
+| approach | output | input | total |
+|---|---:|---:|---:|
+| whole-file rewrite | 194 | file 194 | 388 |
+| `str_replace` (old/new strings) | 25 | file 194 | 219 |
+| unified diff (minimal hunk) | 53 | file 194 | 247 |
+| **TMC opcode** | **16** | **wrapper 807 + context 343 = 1,150** | **1,166** |
+
+On a small file TMC is **not** a win. Its fixed input overhead — the protocol wrapper
+(807 tokens of DSL documentation) plus the context packet (343 tokens: protocol block,
+alias map, node list) — costs more than the file itself. The output shrinks; the input
+grows.
+
+The context packet stays roughly constant as the file grows (it selects only the target
+symbols):
+
+| file size | file tokens | TMC context tokens |
+|---:|---:|---:|
+| 116 | 116 | 333 |
+| 245 | 245 | 333 |
+| 418 | 418 | 333 |
+| 768 | 768 | 335 |
+| 1,468 | 1,468 | 335 |
+
+So the honest claim is narrow: **the context packet is ~340 tokens regardless of file
+size, and the output is one opcode line regardless of file size.** With the wrapper
+included, TMC only starts to win on total tokens once the target file is larger than
+roughly **1,100–1,200 tokens** — and even then only against a baseline that does not
+carry its own large system prompt. The 807-token wrapper exists because a general model
+does not know the DSL; a model fine-tuned on TMC would not need it, which is part of why
+the fine-tuned model matters.
+
+Total-token and accuracy wins against `str_replace` and unified diff still have to be
+measured on a real benchmark (SWE-bench-like). That is the next milestone.
+
+The example files are in [`examples/`](examples/): a byte-identical result from the
+194-token rewrite and the 16-token opcode.
+
+## Risks
+
+- **Maintenance across 10+ languages.** Each target needs its own parser, generator and
+  alias mapping. Complex real-world edge cases will break these abstractions.
+- **The alias map is an input cost.** Telling the model what `A1.F2.R1` points at is not
+  free; the table above includes it.
+- **Model dependency.** A standard model does not know the DSL. Until the fine-tuned
+  model is released and benchmarked, the premise is unproven.
 
 ## Repository layout
 
@@ -34,19 +105,19 @@ src/
   patch/        opcode parser, applier, text patch applier
   repair/       self-healing repair loop (ACID snapshot + rollback)
   server/       TMC Studio HTTP endpoint (localhost:3000)
-  tests/        vitest suite (760+ tests)
+  tests/        vitest suite (762 tests)
   tx/           ACID snapshots / rollback
   validator/    opcode and output validation
 ```
 
 ## Quick start
 
-Requires Node.js >= 20 and pnpm.
+Requires Node.js >= 20.
 
 ```bash
-pnpm install
-pnpm build          # tsc
-pnpm test           # vitest (760+ tests)
+npm install
+npm run build
+npm test            # vitest (762 tests)
 ```
 
 ### Run the harness
@@ -56,10 +127,10 @@ verify. It reports per-scenario status and token/latency telemetry.
 
 ```bash
 # Offline, deterministic (no API key needed)
-pnpm harness:mock
+npm run harness:mock
 
 # Live provider (reads .env: OPENROUTER_API_KEY / FREEPI_API_KEY; or LLAMA_CPP_BASE_URL)
-pnpm harness
+npm run harness
 ```
 
 Scenarios:
@@ -75,7 +146,7 @@ Scenarios:
 ### Local endpoint
 
 ```bash
-node ../server.js   # or: pnpm dev / tsc && node dist/cli/main.js
+npm run studio
 ```
 
 `POST http://localhost:3000/api/chat` with `{ "prompt": "...", "provider": "llama.cpp" }`.
@@ -84,64 +155,6 @@ and returns `afterCode` + `diff` — never the raw opcodes.
 
 The model chooses its own mode: a reply starting with `MODE: CODE` goes through the TMC
 decoder, a `MODE: CHAT` reply is returned as plain conversation.
-
-## Example: the same change, with and without TMC
-
-Task: make `orderTotal` apply a 10% loyalty discount to the tax-inclusive total.
-
-**Before the change:**
-
-```ts
-export function orderTotal(order: Order): number {
-  const subtotal = orderSubtotal(order);
-  const discounted = subtotal * (1 - order.discountRate);
-  return discounted * (1 + order.taxRate);
-}
-```
-
-**Without TMC** — the model rewrites the whole file (194 tokens):
-
-```ts
-export interface Order {
-  id: string;
-  items: Array<{ sku: string; qty: number; unitPrice: number }>;
-  discountRate: number;
-  taxRate: number;
-}
-
-export function orderSubtotal(order: Order): number {
-  let sum = 0;
-  for (const item of order.items) {
-    sum += item.qty * item.unitPrice;
-  }
-  return sum;
-}
-
-export function orderTotal(order: Order): number {
-  const subtotal = orderSubtotal(order);
-  const discounted = subtotal * (1 - order.discountRate);
-  return discounted * (1 + order.taxRate) * 0.9;
-}
-
-export function isValidOrder(order: Order): boolean {
-  if (!order.id) return false;
-  if (order.items.length === 0) return false;
-  if (order.discountRate < 0 || order.discountRate > 1) return false;
-  if (order.taxRate < 0) return false;
-  return true;
-}
-```
-
-**With TMC** — the model addresses one node and writes one opcode line (16 tokens, 8%):
-
-```tmc
-PATCH:
-[A1.F2.R1 expr="discounted * (1 + order.taxRate) * 0.9"]
-```
-
-Applying the TMC patch to the pre-change file produces a byte-identical result to the
-rewrite. Token counts are from `src/context/tokenEstimate.ts`; the files are in
-[`examples/`](examples/).
 
 ## Model status
 

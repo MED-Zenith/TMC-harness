@@ -45,7 +45,7 @@ export function isValidOrder(order: Order): boolean {
 }
 ```
 
-## With TMC — one opcode line (`with-tmc/order.tmc`, 16 tokens, 8%)
+## With TMC — one opcode line (`with-tmc/order.tmc`, 16 tokens)
 
 ```tmc
 PATCH:
@@ -53,4 +53,21 @@ PATCH:
 ```
 
 Applying the TMC patch to the pre-change file produces a byte-identical result to the
-rewrite. Token counts use `src/context/tokenEstimate.ts`.
+rewrite.
+
+## Cost caveat
+
+16 output tokens is only half the story: TMC also sends an input.
+
+| approach | output | input | total |
+|---|---:|---:|---:|
+| whole-file rewrite | 194 | 194 | 388 |
+| `str_replace` | 25 | 194 | 219 |
+| TMC opcode | 16 | 807 wrapper + 343 context = 1,150 | 1,166 |
+
+On a small file TMC is not a win — the protocol wrapper (807 tokens) and alias context
+(343 tokens) cost more than the file. The context packet stays ~340 tokens and the output
+stays one line as the file grows, so the crossover is around a 1.1–1.2k-token file. See
+the root README for the full table and the open benchmark work.
+
+Token counts use `src/context/tokenEstimate.ts`.
