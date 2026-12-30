@@ -85,6 +85,26 @@ and returns `afterCode` + `diff` — never the raw opcodes.
 The model chooses its own mode: a reply starting with `MODE: CODE` goes through the TMC
 decoder, a `MODE: CHAT` reply is returned as plain conversation.
 
+## Example: the same change, with and without TMC
+
+Task: make `orderTotal` apply a 10% loyalty discount to the tax-inclusive total.
+
+**Without TMC** — the model rewrites the whole file (and the diff has to be applied):
+
+`examples/without-tmc/order.ts` — **194 tokens**
+
+**With TMC** — the model addresses one node and writes one opcode line:
+
+`examples/with-tmc/order.tmc` — **16 tokens** (8% of the rewrite)
+
+```tmc
+PATCH:
+[A1.F2.R1 expr="discounted * (1 + order.taxRate) * 0.9"]
+```
+
+Applying the TMC patch to the pre-change file produces a byte-identical result to the
+rewrite. Token counts are from `src/context/tokenEstimate.ts`.
+
 ## Model status
 
 > **Training in progress.** The fine-tuned TMC model is still being trained. The harness
